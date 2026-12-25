@@ -1,0 +1,58 @@
+export const SUPPORTED_SUBJECTS = [
+  {
+    id: "python",
+    name: "Python Programming",
+    shortName: "Python",
+    description: "Core Python, OOP, file handling, algorithms, and data structures.",
+    color: "blue",
+  },
+  {
+    id: "numpy-pandas",
+    name: "NumPy & Pandas",
+    shortName: "NumPy / Pandas",
+    description: "Vectorized arrays, DataFrames, data cleaning, and aggregation.",
+    color: "purple",
+  },
+  {
+    id: "data-analytics",
+    name: "Data Analytics",
+    shortName: "Data Analytics",
+    description: "Exploratory data analysis, Matplotlib/Seaborn visualization, and insights.",
+    color: "blue",
+  },
+  {
+    id: "machine-learning",
+    name: "Machine Learning",
+    shortName: "Machine Learning",
+    description: "Regression, classification, clustering, Scikit-learn, and model evaluation.",
+    color: "purple",
+  },
+  {
+    id: "computer-vision",
+    name: "Computer Vision & OpenCV",
+    shortName: "OpenCV / CV",
+    description: "Image filtering, edge detection, contours, and feature extraction.",
+    color: "blue",
+  },
+  {
+    id: "sql-dbms",
+    name: "SQL & DBMS",
+    shortName: "SQL & DBMS",
+    description: "Relational schemas, complex joins, normalization, and PL/SQL queries.",
+    color: "purple",
+  },
+  {
+    id: "statistics",
+    name: "Basic Statistics",
+    shortName: "Statistics",
+    description: "Probability distributions, hypothesis testing, ANOVA, and correlation.",
+    color: "blue",
+  },
+  {
+    id: "orange-data-mining",
+    name: "Orange Data Mining",
+    shortName: "Orange DM",
+    description: "Visual widget workflows, data preprocessing, and model comparison.",
+    color: "purple",
+  },
+];
