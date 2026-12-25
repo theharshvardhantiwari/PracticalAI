@@ -75,7 +75,7 @@ Edit `backend\.env` and add your Gemini API key:
 
 ```env
 GEMINI_API_KEY=your_actual_gemini_api_key
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
 Start the FastAPI server (works with or without activating `.venv`):

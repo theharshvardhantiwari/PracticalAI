@@ -1,5 +1,7 @@
 import json
 import os
+import random
+import time
 from typing import List, Optional
 
 from google import genai
@@ -77,6 +79,11 @@ def _get_client() -> genai.Client:
     return genai.Client(api_key=api_key)
 
 
+def _is_transient_error(exc: Exception) -> bool:
+    msg = str(exc).upper()
+    return any(code in msg for code in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "500", "INTERNAL"))
+
+
 def solve_single_question(
     client: genai.Client,
     model_name: str,
@@ -91,19 +98,29 @@ def solve_single_question(
         f"Original question:\n{question_text}\n"
     )
 
-    try:
-        response = client.models.generate_content(
-            model=model_name,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=_SYSTEM_INSTRUCTION,
-                response_mime_type="application/json",
-                response_schema=SolvedQuestion,
-                temperature=0.2,
-            ),
-        )
-    except Exception as exc:
-        raise AISolverError(f"Gemini API request failed for Question {question_number}: {exc}") from exc
+    max_attempts = 4
+    response = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=_SYSTEM_INSTRUCTION,
+                    response_mime_type="application/json",
+                    response_schema=SolvedQuestion,
+                    temperature=0.2,
+                ),
+            )
+            break
+        except Exception as exc:
+            if attempt < max_attempts and _is_transient_error(exc):
+                delay = (2 ** attempt) + random.uniform(0.2, 1.0)
+                time.sleep(delay)
+                continue
+            raise AISolverError(
+                f"Gemini API request failed for Question {question_number}: {exc}"
+            ) from exc
 
     raw_text = (response.text or "").strip()
     if not raw_text:
@@ -130,7 +147,7 @@ def solve_questions(
         raise AISolverError("No questions were provided to solve.")
 
     client = _get_client()
-    model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
 
     results: List[dict] = []
     for idx, q in enumerate(questions, start=1):

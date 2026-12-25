@@ -78,6 +78,22 @@ def test_upload_invalid_extension():
     assert res.status_code == 400
 
 
+def test_upload_text():
+    res = client.post(
+        "/api/upload-text",
+        json={
+            "text": "Q1. Write a SQL query to find the second highest salary.\nQ2. Explain 3NF normalization.",
+            "subject": "SQL & DBMS",
+            "title": "DBMS Lab 2",
+        },
+    )
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["filename"] == "DBMS Lab 2"
+    assert data["question_count"] == 2
+    assert "second highest salary" in data["questions"][0]["text"].lower()
+
+
 def test_solve_without_api_key(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     res = client.post(
@@ -97,6 +113,7 @@ if __name__ == "__main__":
     test_upload_pdf()
     test_upload_docx()
     test_upload_invalid_extension()
+    test_upload_text()
 
     # Run solve test without monkeypatch by checking current env
     import os

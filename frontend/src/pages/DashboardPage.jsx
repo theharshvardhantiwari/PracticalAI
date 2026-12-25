@@ -9,13 +9,20 @@ import {
   Sparkles,
   CheckCircle2,
   Server,
+  AlignLeft,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { SUPPORTED_SUBJECTS } from "@/data/subjects";
-import { checkHealth, uploadAssignment, saveCurrentUpload } from "@/services/api";
+import {
+  checkHealth,
+  uploadAssignment,
+  uploadTextQuestions,
+  saveCurrentUpload,
+} from "@/services/api";
 import { cn } from "@/lib/utils";
 
 const ALLOWED_EXTENSIONS = [".pdf", ".docx", ".jpg", ".jpeg", ".png"];
@@ -25,7 +32,10 @@ export function DashboardPage() {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
 
+  const [inputMode, setInputMode] = useState("file");
   const [selectedFile, setSelectedFile] = useState(null);
+  const [pastedText, setPastedText] = useState("");
+  const [assignmentTitle, setAssignmentTitle] = useState("");
   const [subject, setSubject] = useState("auto");
   const [dragActive, setDragActive] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -85,22 +95,52 @@ export function DashboardPage() {
     }
   };
 
-  const handleUploadSubmit = async () => {
+  const handleSubmit = async () => {
+    setError("");
+    const subjectName =
+      subject === "auto"
+        ? "Auto-detect"
+        : SUPPORTED_SUBJECTS.find((s) => s.id === subject)?.name || subject;
+
+    if (inputMode === "text") {
+      if (!pastedText.trim()) {
+        setError("Please type or paste at least one question.");
+        return;
+      }
+
+      setUploading(true);
+      setUploadProgress(40);
+      try {
+        const result = await uploadTextQuestions({
+          text: pastedText,
+          subject: subjectName,
+          title: assignmentTitle.trim() || "Pasted Assignment",
+        });
+        setUploadProgress(100);
+        saveCurrentUpload({
+          ...result,
+          selectedSubject: subjectName,
+          uploadedAt: new Date().toISOString(),
+        });
+        navigate("/processing");
+      } catch (err) {
+        setError(err.message || "Failed to process entered questions.");
+        setUploadProgress(0);
+      } finally {
+        setUploading(false);
+      }
+      return;
+    }
+
     if (!selectedFile) {
       setError("Please select an assignment file first.");
       return;
     }
 
-    setError("");
     setUploading(true);
     setUploadProgress(10);
 
     try {
-      const subjectName =
-        subject === "auto"
-          ? "Auto-detect"
-          : SUPPORTED_SUBJECTS.find((s) => s.id === subject)?.name || subject;
-
       const result = await uploadAssignment(selectedFile, subjectName, (pct) => {
         setUploadProgress(Math.max(10, Math.min(95, pct)));
       });
@@ -124,6 +164,9 @@ export function DashboardPage() {
   const isImage =
     selectedFile && /\.(jpg|jpeg|png)$/i.test(selectedFile.name);
 
+  const canSubmit =
+    !uploading && (inputMode === "file" ? Boolean(selectedFile) : Boolean(pastedText.trim()));
+
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -132,7 +175,7 @@ export function DashboardPage() {
             Upload Practical Assignment
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Upload your lab sheet to extract questions and generate structured AI solutions.
+            Upload your lab sheet or paste questions directly to generate structured AI solutions.
           </p>
         </div>
 
@@ -150,82 +193,145 @@ export function DashboardPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Upload Card */}
+        {/* Upload / Text Input Card */}
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>Assignment Document</CardTitle>
+            <CardTitle>Assignment Input</CardTitle>
             <CardDescription>
-              Supported formats: PDF, DOCX, JPG, and PNG (max 15 MB). Documents are processed in
-              memory and never saved permanently without consent.
+              Upload a PDF, DOCX, JPG, or PNG file (max 15 MB) or type/paste your questions directly.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            {/* Dropzone */}
-            <div
-              onDragEnter={handleDrag}
-              onDragLeave={handleDrag}
-              onDragOver={handleDrag}
-              onDrop={handleDrop}
-              onClick={() => !uploading && fileInputRef.current?.click()}
-              className={cn(
-                "flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-12 text-center transition-colors",
-                dragActive
-                  ? "border-blue-500 bg-blue-50/70"
-                  : "border-slate-200 bg-slate-50/60 hover:border-blue-400 hover:bg-slate-50",
-                uploading && "pointer-events-none opacity-60"
-              )}
+            <Tabs
+              value={inputMode}
+              onValueChange={(val) => {
+                setInputMode(val);
+                setError("");
+              }}
             >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".pdf,.docx,.jpg,.jpeg,.png"
-                className="hidden"
-                onChange={(e) => validateAndSetFile(e.target.files?.[0])}
-              />
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600/10 to-purple-600/10 text-blue-600">
-                <UploadCloud className="h-7 w-7" />
-              </div>
-              <p className="mt-4 text-sm font-semibold text-slate-900">
-                Drag &amp; drop your assignment file here, or{" "}
-                <span className="text-blue-600 underline">browse</span>
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                PDF, DOCX, JPG, PNG up to 15 MB
-              </p>
-            </div>
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="file">
+                  <UploadCloud className="h-4 w-4" />
+                  Upload File
+                </TabsTrigger>
+                <TabsTrigger value="text">
+                  <AlignLeft className="h-4 w-4" />
+                  Type / Paste Questions
+                </TabsTrigger>
+              </TabsList>
 
-            {/* Selected File Preview */}
-            {selectedFile && (
-              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs">
-                <div className="flex items-center gap-3 overflow-hidden">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-                    {isImage ? (
-                      <ImageIcon className="h-5 w-5" />
-                    ) : (
-                      <FileText className="h-5 w-5" />
+              <TabsContent value="file" className="space-y-4">
+                {/* Dropzone */}
+                <div
+                  onDragEnter={handleDrag}
+                  onDragLeave={handleDrag}
+                  onDragOver={handleDrag}
+                  onDrop={handleDrop}
+                  onClick={() => !uploading && fileInputRef.current?.click()}
+                  className={cn(
+                    "flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-12 text-center transition-colors",
+                    dragActive
+                      ? "border-blue-500 bg-blue-50/70"
+                      : "border-slate-200 bg-slate-50/60 hover:border-blue-400 hover:bg-slate-50",
+                    uploading && "pointer-events-none opacity-60"
+                  )}
+                >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.docx,.jpg,.jpeg,.png"
+                    className="hidden"
+                    onChange={(e) => validateAndSetFile(e.target.files?.[0])}
+                  />
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600/10 to-purple-600/10 text-blue-600">
+                    <UploadCloud className="h-7 w-7" />
+                  </div>
+                  <p className="mt-4 text-sm font-semibold text-slate-900">
+                    Drag &amp; drop your assignment file here, or{" "}
+                    <span className="text-blue-600 underline">browse</span>
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    PDF, DOCX, JPG, PNG up to 15 MB
+                  </p>
+                </div>
+
+                {/* Selected File Preview */}
+                {selectedFile && (
+                  <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs">
+                    <div className="flex items-center gap-3 overflow-hidden">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                        {isImage ? (
+                          <ImageIcon className="h-5 w-5" />
+                        ) : (
+                          <FileText className="h-5 w-5" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-slate-900">
+                          {selectedFile.name}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
+                        </p>
+                      </div>
+                    </div>
+                    {!uploading && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFile(null)}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        aria-label="Remove file"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
                     )}
                   </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-900">
-                      {selectedFile.name}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
-                    </p>
-                  </div>
-                </div>
-                {!uploading && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedFile(null)}
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                    aria-label="Remove file"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
                 )}
-              </div>
-            )}
+              </TabsContent>
+
+              <TabsContent value="text" className="space-y-4">
+                <div className="space-y-2">
+                  <label
+                    htmlFor="assignment-title"
+                    className="block text-sm font-medium text-slate-700"
+                  >
+                    Assignment Title (Optional)
+                  </label>
+                  <input
+                    id="assignment-title"
+                    type="text"
+                    value={assignmentTitle}
+                    onChange={(e) => setAssignmentTitle(e.target.value)}
+                    disabled={uploading}
+                    placeholder="e.g. ML Lab 4 - Decision Trees"
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 shadow-xs focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label
+                    htmlFor="questions-textarea"
+                    className="block text-sm font-medium text-slate-700"
+                  >
+                    Questions
+                  </label>
+                  <textarea
+                    id="questions-textarea"
+                    value={pastedText}
+                    onChange={(e) => setPastedText(e.target.value)}
+                    disabled={uploading}
+                    rows={8}
+                    placeholder={
+                      "Paste one or more questions here, e.g.:\n\nQ1. Write a Python program to implement linear regression using scikit-learn.\nQ2. Explain the difference between precision and recall."
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 text-sm leading-relaxed text-slate-900 shadow-xs focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  />
+                  <p className="text-xs text-slate-500">
+                    Numbered prefixes like Q1., 1., or Question 1: are automatically split into separate questions.
+                  </p>
+                </div>
+              </TabsContent>
+            </Tabs>
 
             {/* Subject Selector */}
             <div className="space-y-2">
@@ -255,7 +361,7 @@ export function DashboardPage() {
             {uploading && (
               <div className="space-y-2 rounded-xl bg-slate-50 p-4">
                 <div className="flex items-center justify-between text-xs font-medium text-slate-700">
-                  <span>Uploading &amp; extracting questions...</span>
+                  <span>Processing &amp; identifying questions...</span>
                   <span>{uploadProgress}%</span>
                 </div>
                 <Progress value={uploadProgress} />
@@ -274,12 +380,12 @@ export function DashboardPage() {
               <Button
                 variant="gradient"
                 size="lg"
-                onClick={handleUploadSubmit}
-                disabled={!selectedFile || uploading}
+                onClick={handleSubmit}
+                disabled={!canSubmit}
                 className="w-full sm:w-auto"
               >
                 <Sparkles className="h-4 w-4" />
-                {uploading ? "Processing Document..." : "Generate Solutions"}
+                {uploading ? "Processing..." : "Generate Solutions"}
               </Button>
             </div>
           </CardContent>
@@ -313,7 +419,7 @@ export function DashboardPage() {
             </CardHeader>
             <CardContent>
               <p className="text-sm leading-relaxed text-slate-600">
-                Uploaded files are processed in-memory to extract text and are not permanently
+                Uploaded files and pasted questions are processed in-memory and are not permanently
                 stored on the server.
               </p>
             </CardContent>

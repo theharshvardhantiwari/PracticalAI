@@ -1,6 +1,8 @@
 import io
 import os
+import random
 import re
+import time
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -83,23 +85,36 @@ def _ocr_with_gemini(image: Image.Image) -> str:
         from google.genai import types
 
         api_key = os.getenv("GEMINI_API_KEY", "").strip()
-        model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+        model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
         client = genai.Client(api_key=api_key)
 
         buf = io.BytesIO()
         if image.mode not in ("RGB", "L"):
             image = image.convert("RGB")
         image.save(buf, format="PNG")
+        img_bytes = buf.getvalue()
 
-        response = client.models.generate_content(
-            model=model_name,
-            contents=[
-                types.Part.from_bytes(data=buf.getvalue(), mime_type="image/png"),
-                "Transcribe all text and practical assignment questions from this image verbatim. "
-                "Preserve question numbers and formatting. Return only the extracted text.",
-            ],
-        )
-        return (response.text or "").strip()
+        max_attempts = 4
+        for attempt in range(1, max_attempts + 1):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=[
+                        types.Part.from_bytes(data=img_bytes, mime_type="image/png"),
+                        "Transcribe all text and practical assignment questions from this image verbatim. "
+                        "Preserve question numbers and formatting. Return only the extracted text.",
+                    ],
+                )
+                return (response.text or "").strip()
+            except Exception as exc:
+                msg = str(exc).upper()
+                is_transient = any(
+                    c in msg for c in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "500", "INTERNAL")
+                )
+                if attempt < max_attempts and is_transient:
+                    time.sleep((2 ** attempt) + random.uniform(0.2, 1.0))
+                    continue
+                raise
     except Exception as exc:
         raise DocumentProcessingError(
             f"Tesseract OCR is not installed and Gemini Vision OCR fallback failed: {exc}"

@@ -10,7 +10,11 @@ from pydantic import BaseModel, Field
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
 from services.ai_solver import AISolverError, solve_questions  # noqa: E402
-from services.document_processor import DocumentProcessingError, process_document  # noqa: E402
+from services.document_processor import (  # noqa: E402
+    DocumentProcessingError,
+    identify_questions,
+    process_document,
+)
 
 app = FastAPI(
     title="PracticalAI API",
@@ -30,6 +34,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+class TextUploadRequest(BaseModel):
+    text: str = Field(..., min_length=1)
+    subject: str = "Auto-detect"
+    title: Optional[str] = "Pasted Assignment"
 
 
 class QuestionInput(BaseModel):
@@ -75,6 +85,25 @@ async def upload_assignment(
         ) from exc
     finally:
         await file.close()
+
+
+@app.post("/api/upload-text")
+def upload_text_questions(payload: TextUploadRequest):
+    """Extract and number questions from directly pasted/typed text."""
+    cleaned = payload.text.strip()
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="Please enter at least one question.")
+
+    questions = identify_questions(cleaned)
+    return {
+        "filename": (payload.title or "Pasted Assignment").strip() or "Pasted Assignment",
+        "file_type": "text",
+        "extraction_method": "Direct Text Input",
+        "raw_text": cleaned,
+        "question_count": len(questions),
+        "questions": questions,
+        "subject": payload.subject,
+    }
 
 
 @app.post("/api/solve")

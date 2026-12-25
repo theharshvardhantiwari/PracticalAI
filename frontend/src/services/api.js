@@ -49,6 +49,20 @@ export async function uploadAssignment(file, subject, onProgress) {
   });
 }
 
+export async function uploadTextQuestions({ text, subject, title }) {
+  const res = await fetch("/api/upload-text", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, subject, title }),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || "Failed to process entered questions.");
+  }
+  return data;
+}
+
 export async function solveQuestions({ questions, subject, filename }) {
   const res = await fetch("/api/solve", {
     method: "POST",
